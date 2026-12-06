@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: poe-build-atlas
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm run start
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: POE_USER_AGENT
+        value: "PoEBuildAtlas/1.0 (contact: github.com/Mishuxx/poe-builds)"
