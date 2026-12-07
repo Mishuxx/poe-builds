@@ -99,6 +99,13 @@ export default function CalculatorPage() {
   const [activeSims, setActiveSims] = useState<Record<string, SimPatch>>({});
   const [showOtherGroups, setShowOtherGroups] = useState(false);
 
+  // Live GGG Account import state
+  const [gggAccount, setGggAccount] = useState("");
+  const [gggChars, setGggChars] = useState<{ name: string; class: string; level: number; league: string }[]>([]);
+  const [gggChar, setGggChar] = useState("");
+  const [gggBusy, setGggBusy] = useState(false);
+  const [gggErr, setGggErr] = useState<string | null>(null);
+
   const toggleSim = (id: string, p: SimPatch) => {
     setActiveSims((prev) => {
       const next = { ...prev };
@@ -112,9 +119,28 @@ export default function CalculatorPage() {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) setCfg(JSON.parse(saved));
+      const savedPob = localStorage.getItem("poe_pob_summary_v1");
+      if (savedPob) {
+        setPobSummary(JSON.parse(savedPob));
+        setMode("pob");
+      }
+      const ga = localStorage.getItem("poe_ggg_account_v1");
+      if (ga) {
+        const parsed = JSON.parse(ga) as { account: string; character: string };
+        if (parsed.account) setGggAccount(parsed.account);
+        if (parsed.character) setGggChar(parsed.character);
+      }
     } catch {}
     setHydrated(true);
   }, []);
+
+  useEffect(() => {
+    if (hydrated && pobSummary) {
+      try {
+        localStorage.setItem("poe_pob_summary_v1", JSON.stringify(pobSummary));
+      } catch {}
+    }
+  }, [pobSummary, hydrated]);
 
   useEffect(() => {
     if (hydrated) {
@@ -287,6 +313,48 @@ export default function CalculatorPage() {
     }
   };
 
+  const loadGggCharacters = async () => {
+    if (!gggAccount.trim()) return;
+    setGggBusy(true);
+    setGggErr(null);
+    try {
+      const r = await fetch(`/api/ggg/characters?account=${encodeURIComponent(gggAccount.trim())}`);
+      const d = await r.json();
+      if (!r.ok || d.error) throw new Error(d.error || `HTTP ${r.status}`);
+      setGggChars(d.characters ?? []);
+      if (d.characters?.[0]?.name) setGggChar(d.characters[0].name);
+    } catch (e) {
+      setGggErr(String((e as Error).message ?? e));
+    } finally {
+      setGggBusy(false);
+    }
+  };
+
+  const syncGggCharacter = async () => {
+    if (!gggAccount.trim() || !gggChar.trim()) return;
+    setGggBusy(true);
+    setGggErr(null);
+    try {
+      const r = await fetch(
+        `/api/ggg/import?account=${encodeURIComponent(gggAccount.trim())}&character=${encodeURIComponent(gggChar.trim())}`,
+      );
+      const d = await r.json();
+      if (!r.ok || d.error) throw new Error(d.error || `HTTP ${r.status}`);
+      const s = d.summary as PobSummary;
+      setPobSummary(s);
+      setWhatIf(DEFAULT_WHATIF);
+      setActiveSims({});
+      setMode("pob");
+      try {
+        localStorage.setItem("poe_ggg_account_v1", JSON.stringify({ account: gggAccount.trim(), character: gggChar.trim() }));
+      } catch {}
+    } catch (e) {
+      setGggErr(String((e as Error).message ?? e));
+    } finally {
+      setGggBusy(false);
+    }
+  };
+
   const baselineDelta =
     baseline !== null && baseline > 0 ? ((res.totalDps - baseline) / baseline) * 100 : null;
 
@@ -354,6 +422,48 @@ export default function CalculatorPage() {
           </button>
         </div>
         {pobError && <div className="text-xs text-down">{pobError}</div>}
+
+        {/* Live GGG Account Import */}
+        <div className="pt-2 border-t border-line/60 space-y-2">
+          <div className="text-xs uppercase tracking-wider text-muted font-semibold">
+            Importar personaje en vivo desde Cuenta PoE (perfil público)
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <input
+              className="input w-64"
+              placeholder="Account Name (ej. Nombre#1234)"
+              value={gggAccount}
+              onChange={(e) => setGggAccount(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && loadGggCharacters()}
+            />
+            <button className="btn" onClick={loadGggCharacters} disabled={gggBusy || !gggAccount.trim()}>
+              {gggBusy ? "…" : "Buscar personajes"}
+            </button>
+            {gggChars.length > 0 && (
+              <>
+                <select
+                  className="input"
+                  value={gggChar}
+                  onChange={(e) => setGggChar(e.target.value)}
+                >
+                  {gggChars.map((c) => (
+                    <option key={c.name} value={c.name}>
+                      {c.name} — Lv {c.level} {c.class} ({c.league})
+                    </option>
+                  ))}
+                </select>
+                <button
+                  className="btn !border-gold !text-gold-bright"
+                  onClick={syncGggCharacter}
+                  disabled={gggBusy || !gggChar}
+                >
+                  {gggBusy ? "…" : "↻ Sincronizar en vivo"}
+                </button>
+              </>
+            )}
+          </div>
+          {gggErr && <div className="text-xs text-down">{gggErr}</div>}
+        </div>
       </section>
 
       {/* ==================== POB WHAT-IF MODE ==================== */}

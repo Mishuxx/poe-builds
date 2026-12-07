@@ -73,7 +73,11 @@ export function TreePathPlanner({
       .then((r) => r.json())
       .then((d) => {
         if (d.error) throw new Error(d.error);
-        setPlan(d.plan as TreePlanResult);
+        const p = d.plan as TreePlanResult;
+        setPlan(p);
+        try {
+          localStorage.setItem("poe_tree_plan_v1", JSON.stringify(p));
+        } catch {}
       })
       .catch((e) => {
         if (e.name !== "AbortError") setError(String(e.message ?? e));

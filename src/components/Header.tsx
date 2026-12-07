@@ -8,6 +8,7 @@ import { formatChaos } from "@/lib/format";
 export function Header() {
   const { t, lang, setLang, leagues, league, setLeague, divineChaos, list, priceLeague } = useApp();
   const path = usePathname();
+  if (path.startsWith("/overlay")) return null;
   const nav = [
     { href: "/", label: t("navMeta") },
     { href: "/uniques", label: t("navUniques") },
